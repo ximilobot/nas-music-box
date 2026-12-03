@@ -59,6 +59,9 @@ VOLUME_RE = re.compile(r"音量|声音|大声|小声|[大小]一?点")
 STOP_RE = re.compile(r"停|别[放唱播吵说]|不要[放唱播]|不[想要]?听|关[掉闭机]|闭嘴|安静|静音|晚安|睡觉|退下")
 
 
+FAIL_WARN_AFTER = 5
+
+
 class VoiceService:
     def __init__(self, cloud, lib, players, settings):
         self.cloud, self.lib, self.players, self.settings = cloud, lib, players, settings
@@ -68,6 +71,7 @@ class VoiceService:
         self.last_result = ""
         self.last_poll_ok = 0.0
         self.poll_error = ""
+        self._fails = 0               # 连续失败次数：零星失败不写日志，连续多次才提示
         self._task: asyncio.Task | None = None
         self.fast = 1.0
 
@@ -97,6 +101,9 @@ class VoiceService:
                     continue
                 await self.poll_once(did)
                 backoff = 0.0
+                if self._fails >= FAIL_WARN_AFTER:
+                    log.info("拉取对话记录已恢复（此前连续失败 %d 次）", self._fails)
+                self._fails = 0
                 self.poll_error = ""
                 self.last_poll_ok = time.time()
             except asyncio.CancelledError:
@@ -109,7 +116,12 @@ class VoiceService:
             except CloudError as e:
                 backoff = min(max(backoff * 2, 5), 60)
                 self.poll_error = str(e)
-                log.warning("拉取对话记录失败：%s", e)
+                self._fails += 1
+                # 小米接口偶尔会零星报错（如 code=999），几秒后重试即恢复，不值得刷屏
+                if self._fails == FAIL_WARN_AFTER:
+                    log.warning("拉取对话记录已连续失败 %d 次，继续重试：%s", self._fails, e)
+                else:
+                    log.debug("拉取对话记录失败（第 %d 次）：%s", self._fails, e)
             except Exception:
                 backoff = 10
                 log.exception("语音口令循环异常")

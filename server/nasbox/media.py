@@ -169,7 +169,7 @@ class Media:
         full = self.lib.full_path(song["path"])
         if not os.path.isfile(full):
             raise web.HTTPNotFound()
-        log.info("拉流 %s %s《%s》Range=%s 来自 %s", request.method, ext, song["title"],
+        log.debug("拉流 %s %s《%s》Range=%s 来自 %s", request.method, ext, song["title"],
                  request.headers.get("Range", "-"), request.remote)
         if self.on_fetch and request.method == "GET":
             rng = request.headers.get("Range", "").replace(" ", "")

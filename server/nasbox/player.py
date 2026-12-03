@@ -63,6 +63,7 @@ class Player:
         self._own_aid = ""             # 播放我们这首歌时音箱上报的 audio_id（自学习）
         self._aid_cand, self._aid_cnt = "", 0
         self._sample_logged = False
+        self._sample_sig = None
         self._yielded = False          # 已让出控制（音箱在播别的内容）
         self._yield_at = 0.0
         # 音箱离线处理
@@ -643,11 +644,13 @@ class Player:
 
     def _check_takeover(self, st: dict) -> bool:
         """靠音箱上报的 audio_id 判断是否被别的内容接管（自学习：先记住播我们这首时的值）。"""
-        if not self._sample_logged:
-            self._sample_logged = True
+        sig = (bool(st.get("audio_id")), tuple(st.get("info_keys") or ()), tuple(st.get("detail_keys") or ()))
+        if not self._sample_logged and sig != self._sample_sig:
+            self._sample_sig = sig        # 上报的字段有变化才再记一次，不必每首都记
             log.info("音箱状态样本：status=%s audio_id=%s position=%s duration=%s loop_type=%s 字段=%s 详情字段=%s",
                      st.get("status"), st.get("audio_id") or "-", st.get("position"), st.get("duration"),
                      st.get("loop_type"), ",".join(st.get("info_keys") or []), ",".join(st.get("detail_keys") or []))
+        self._sample_logged = True
         aid = st.get("audio_id") or ""
         if not aid or not self._fetched:
             return False
